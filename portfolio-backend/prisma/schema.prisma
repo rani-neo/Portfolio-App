@@ -1,0 +1,55 @@
+datasource db {
+  provider = "postgresql"
+
+}
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+enum Role {
+  FULL_STACK
+  AWS_DEVOPS
+  DATA_ANALYST
+  BUSINESS_ANALYST
+  PROJECT_MANAGER
+}
+
+model User {
+  id           String    @id @default(cuid())
+  name         String
+  email        String    @unique
+  passwordHash String?
+  googleId     String?   @unique
+  role         Role      @default(FULL_STACK)
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  projects     Project[]
+  skills       Skill[]
+}
+
+model Project {
+  id          String   @id @default(cuid())
+  title       String
+  description String
+  role        Role
+  techStack   String
+  githubUrl   String?
+  liveUrl     String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  ownerId     String
+  owner       User     @relation(fields: [ownerId], references: [id])
+}
+
+model Skill {
+  id       String @id @default(cuid())
+  name     String
+  level    String
+  category String
+
+  userId   String
+  user     User   @relation(fields: [userId], references: [id])
+}

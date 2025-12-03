@@ -1,0 +1,23 @@
+{
+  "compilerOptions": {
+    "target": "ES2020",
+    "module": "CommonJS",
+    "moduleResolution": "node",
+    "esModuleInterop": true,
+    "strict": true,
+    "outDir": "dist",
+    "rootDir": "src",
+    "skipLibCheck": true,
+    "sourceMap": true,
+
+    // KEEP these:
+    "typeRoots": ["./node_modules/@types", "./src/types"],
+
+    // REMOVE these — they cause your error:
+    // "verbatimModuleSyntax": true,
+    // "isolatedModules": true,
+    // "moduleDetection": "force"
+  },
+
+  "include": ["src"]
+}

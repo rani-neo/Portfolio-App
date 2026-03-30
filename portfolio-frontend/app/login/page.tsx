@@ -8,9 +8,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
 import { toast } from "sonner";
-// if you are using backend login:
-// import { api } from "../../lib/api";
-// or if you plan to use NextAuth Google only, you can remove api and form later.
+import { signIn } from "next-auth/react";
 
 export default function LoginPage() {
   const router = useRouter();
@@ -18,27 +16,28 @@ export default function LoginPage() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
+  const [googleLoading, setGoogleLoading] = useState(false);
 
   const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     setLoading(true);
 
     try {
-      // TODO: connect to your backend /auth/login later
-      // await api("/auth/login", {
-      //   method: "POST",
-      //   body: JSON.stringify({ email, password }),
-      // });
-
+      // placeholder for your backend login
       toast.success("Logged in (placeholder). Redirecting to dashboard…");
       router.push("/dashboard");
     } catch (err: unknown) {
-      const message =
-        err instanceof Error ? err.message : "Login failed";
+      const message = err instanceof Error ? err.message : "Login failed";
       toast.error(message);
     } finally {
       setLoading(false);
     }
+  };
+
+  const handleGoogle = async () => {
+    setGoogleLoading(true);
+    // NextAuth will redirect to Google and come back automatically
+    await signIn("google", { callbackUrl: "/dashboard" });
   };
 
   return (
@@ -47,7 +46,27 @@ export default function LoginPage() {
         <CardHeader>
           <CardTitle className="text-xl">Login</CardTitle>
         </CardHeader>
-        <CardContent>
+
+        <CardContent className="space-y-4">
+          {/* ✅ Google Sign In */}
+          <Button
+            type="button"
+            variant="outline"
+            className="w-full"
+            onClick={handleGoogle}
+            disabled={googleLoading}
+          >
+            {googleLoading ? "Redirecting to Google..." : "Continue with Google"}
+          </Button>
+
+          {/* Divider */}
+          <div className="flex items-center gap-3">
+            <div className="h-px flex-1 bg-border" />
+            <span className="text-xs text-muted-foreground">OR</span>
+            <div className="h-px flex-1 bg-border" />
+          </div>
+
+          {/* Email/Password Form */}
           <form className="space-y-4" onSubmit={handleSubmit}>
             <div className="space-y-2">
               <Label htmlFor="email">Email</Label>

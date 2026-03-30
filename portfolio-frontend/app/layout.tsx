@@ -1,11 +1,9 @@
 // app/layout.tsx
-// app/layout.tsx
 import "./globals.css";
 import type { Metadata } from "next";
 import Navbar from "@/components/navbar";
 import AuthSessionProvider from "@/components/auth-session-provider";
-import { Toaster } from "@/components/ui/sonner"; // optional, if you're using sonner toasts
-
+import { Toaster } from "@/components/ui/sonner";
 
 export const metadata: Metadata = {
   title: "PortfoliApp",
@@ -22,9 +20,8 @@ export default function RootLayout({
       <body className="bg-slate-50 text-slate-900">
         <AuthSessionProvider>
           <Navbar />
-          <div className="min-h-screen">
-            {children}
-          </div>
+          <main className="min-h-screen">{children}</main>
+          <Toaster />
         </AuthSessionProvider>
       </body>
     </html>

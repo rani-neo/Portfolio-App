@@ -1,11 +1,14 @@
 datasource db {
   provider = "postgresql"
-
 }
 
 generator client {
   provider = "prisma-client-js"
 }
+
+/**
+ * ========= Enums =========
+ */
 
 enum Role {
   FULL_STACK
@@ -15,41 +18,263 @@ enum Role {
   PROJECT_MANAGER
 }
 
+enum SkillLevel {
+  BEGINNER
+  INTERMEDIATE
+  ADVANCED
+  EXPERT
+}
+
+enum PrivacyLevel {
+  PUBLIC
+  PRIVATE
+  HIDDEN_NAME // e.g. “Anonymous Fintech Client”
+}
+
+enum KPIStatus {
+  ACHIEVED
+  IN_PROGRESS
+  NOT_ACHIEVED
+}
+
+enum KPIUnit {
+  PERCENT
+  DAYS
+  CURRENCY
+  COUNT
+}
+
+/**
+ * ========= Core User & Auth =========
+ */
+
 model User {
-  id           String    @id @default(cuid())
+  id           String  @id @default(cuid())
   name         String
-  email        String    @unique
+  email        String  @unique
   passwordHash String?
-  googleId     String?   @unique
-  role         Role      @default(FULL_STACK)
-  createdAt    DateTime  @default(now())
-  updatedAt    DateTime  @updatedAt
+  googleId     String? @unique
 
-  projects     Project[]
-  skills       Skill[]
+  // Auth / security
+  emailVerifiedAt             DateTime?
+  verificationToken           String?   @unique
+  resetPasswordToken          String?   @unique
+  resetPasswordTokenExpiresAt DateTime?
+  mfaEnabled                  Boolean   @default(false)
+
+  // Profile
+  role      Role    @default(FULL_STACK)
+  headline  String?
+  bio       String?
+  avatarUrl String?
+  location  String?
+
+  // Publish & share
+  publicSlug  String?   @unique // used for public URL /u/:slug
+  isPublished Boolean   @default(false)
+  publishedAt DateTime?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  /**
+   * Relations
+   */
+  socials           SocialLink[]
+  companies         Company[]
+  clients           Client[]
+  skills            Skill[]
+  certifications    Certification[]
+  projects          Project[]          @relation("UserProjects")
+  kpis              KPI[]
+  portfolioSettings PortfolioSettings?
+  contactMessages   ContactMessage[]
 }
 
-model Project {
-  id          String   @id @default(cuid())
-  title       String
-  description String
-  role        Role
-  techStack   String
-  githubUrl   String?
-  liveUrl     String?
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+/**
+ * ========= Profile Extras =========
+ */
 
-  ownerId     String
-  owner       User     @relation(fields: [ownerId], references: [id])
+model SocialLink {
+  id       String  @id @default(cuid())
+  platform String // "LinkedIn", "GitHub", etc.
+  url      String
+  handle   String?
+
+  userId String
+  user   User   @relation(fields: [userId], references: [id])
 }
+
+/**
+ * ========= Company & Client Management =========
+ */
+
+model Company {
+  id       String  @id @default(cuid())
+  name     String
+  industry String?
+  website  String?
+  logoUrl  String?
+
+  // Context for the user (experience)
+  roleTitle String? // "Full Stack Developer"
+  startDate DateTime?
+  endDate   DateTime?
+
+  userId String
+  user   User   @relation(fields: [userId], references: [id])
+
+  projects Project[]
+  clients  Client[]
+}
+
+model Client {
+  id       String       @id @default(cuid())
+  name     String
+  industry String?
+  privacy  PrivacyLevel @default(PUBLIC)
+
+  companyId String?
+  company   Company? @relation(fields: [companyId], references: [id])
+
+  userId String
+  user   User   @relation(fields: [userId], references: [id])
+
+  projects Project[]
+}
+
+/**
+ * ========= Skills =========
+ */
 
 model Skill {
-  id       String @id @default(cuid())
-  name     String
-  level    String
-  category String
+  id                String     @id @default(cuid())
+  name              String
+  category          String // "Frontend", "Backend", "Cloud", etc.
+  level             SkillLevel
+  yearsOfExperience Int?
+  endorsementsCount Int        @default(0)
 
-  userId   String
-  user     User   @relation(fields: [userId], references: [id])
+  userId String
+  user   User   @relation(fields: [userId], references: [id])
+
+  @@unique([userId, name]) // prevent duplicate skills per user
+}
+
+/**
+ * ========= Certifications =========
+ */
+
+model Certification {
+  id              String    @id @default(cuid())
+  name            String
+  issuer          String
+  credentialId    String?
+  issueDate       DateTime
+  expiryDate      DateTime?
+  verificationUrl String?
+  evidenceUrl     String? // link to uploaded PDF/JPG
+
+  userId String
+  user   User   @relation(fields: [userId], references: [id])
+}
+
+/**
+ * ========= Projects & Artifacts =========
+ */
+
+model Project {
+  id             String    @id @default(cuid())
+  title          String
+  problem        String?
+  approach       String?
+  techStack      String
+  roleInProject  String?
+  teamSize       Int?
+  startDate      DateTime?
+  endDate        DateTime?
+  outcomeSummary String?
+  artifactsText  String? // temporary simple field for links/text
+  isHighlighted  Boolean   @default(false)
+
+  companyId String?
+  company   Company? @relation(fields: [companyId], references: [id])
+
+  clientId String?
+  client   Client? @relation(fields: [clientId], references: [id])
+
+  ownerId String
+  owner   User   @relation("UserProjects", fields: [ownerId], references: [id])
+
+  artifacts ProjectArtifact[]
+  kpis      KPI[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model ProjectArtifact {
+  id    String  @id @default(cuid())
+  type  String // "LINK", "FILE", "IMAGE", etc.
+  label String? // "Demo video", "Screenshot", etc.
+  url   String // external link or storage URL
+
+  projectId String
+  project   Project @relation(fields: [projectId], references: [id])
+}
+
+/**
+ * ========= KPIs / Success Criteria =========
+ */
+
+model KPI {
+  id              String    @id @default(cuid())
+  name            String // e.g. "Reduce cycle time"
+  targetValue     Float
+  unit            KPIUnit
+  baselineValue   Float?
+  currentValue    Float?
+  measurementDate DateTime?
+
+  status      KPIStatus
+  evidenceUrl String? // dashboard/screenshot link
+
+  projectId String
+  project   Project @relation(fields: [projectId], references: [id])
+
+  userId String
+  user   User   @relation(fields: [userId], references: [id])
+}
+
+/**
+ * ========= Portfolio Settings & Contact =========
+ */
+
+model PortfolioSettings {
+  id              String  @id @default(cuid())
+  theme           String  @default("light")
+  primaryColor    String? // hex
+  showSkills      Boolean @default(true)
+  showCompanies   Boolean @default(true)
+  showClients     Boolean @default(true)
+  showCerts       Boolean @default(true)
+  showProjects    Boolean @default(true)
+  showKPIs        Boolean @default(true)
+  showContactForm Boolean @default(true)
+
+  userId String @unique
+  user   User   @relation(fields: [userId], references: [id])
+}
+
+model ContactMessage {
+  id        String   @id @default(cuid())
+  name      String
+  email     String
+  subject   String?
+  message   String
+  createdAt DateTime @default(now())
+  read      Boolean  @default(false)
+
+  userId String // portfolio owner
+  user   User   @relation(fields: [userId], references: [id])
 }

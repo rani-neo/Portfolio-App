@@ -5,18 +5,16 @@ import {
   createProject,
   updateProject,
   patchProject,
-  deleteProject
+  deleteProject,
 } from "../controllers/project.controller";
-import { requireAuth } from "../middleware/auth";
 
 const router = Router();
 
 router.get("/", getProjects);
 router.get("/:id", getProjectById);
-
-router.post("/", requireAuth, createProject);
-router.put("/:id", requireAuth, updateProject);
-router.patch("/:id", requireAuth, patchProject);
-router.delete("/:id", requireAuth, deleteProject);
+router.post("/", createProject);
+router.put("/:id", updateProject);
+router.patch("/:id", patchProject);
+router.delete("/:id", deleteProject);
 
 export default router;

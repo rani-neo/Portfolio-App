@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useState } from "react";
+import { useRecords } from "@/lib/use-records";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -12,118 +13,51 @@ type Skill = {
   name: string;
   category: string;
   level: "BEGINNER" | "INTERMEDIATE" | "ADVANCED" | "EXPERT";
-  userId?: string;
 };
 
 const LEVELS: Skill["level"][] = ["BEGINNER", "INTERMEDIATE", "ADVANCED", "EXPERT"];
 
-const API_BASE = "http://192.168.1.108:4000";;
 
 export default function DashboardSkillsPage() {
   const [name, setName] = useState("");
   const [category, setCategory] = useState("");
   const [level, setLevel] = useState<Skill["level"]>("BEGINNER");
-  const [skills, setSkills] = useState<Skill[]>([]);
-  const [loading, setLoading] = useState(false);
+  const { items: skills, busy: loading, error, mutate } = useRecords<Skill>("skills");
 
-  const normalizedName = useMemo(() => name.trim().toLowerCase(), [name]);
+  const [editingId, setEditingId] = useState<string>();
 
-  // TEMP: replace this with real logged-in user id later
-  const userId = "cminr71bd0000kk025263synj";
+  function editRecord(s: Skill) {
+    setEditingId(s.id);
+    setName(s.name); setCategory(s.category); setLevel(s.level);
+    document.getElementById("skills-form")?.scrollIntoView({ block: "nearest" });
+  }
 
-
-  useEffect(() => {
-    const fetchSkills = async () => {
-      try {
-        const res = await fetch(`${API_BASE}/api/skills`);
-        const data = await res.json();
-
-        if (!res.ok) {
-          throw new Error(data?.message || "Failed to load skills");
-        }
-
-        setSkills(data);
-      } catch (err: any) {
-        console.error(err);
-        toast.error(err.message || "Failed to load skills");
-      }
-    };
-
-    fetchSkills();
-  }, []);
-
-  const handleAdd = async (e: React.FormEvent) => {
-    e.preventDefault();
-
-    if (!name.trim() || !category.trim()) {
-      toast.error("Enter the complete details");
+  async function handleAdd(event: React.FormEvent) {
+    event.preventDefault();
+    const trimmedName = name.trim();
+    if (!trimmedName || !category.trim()) {
+      toast.error("Enter a name and category");
       return;
     }
-
-    const exists = skills.some((s) => s.name.trim().toLowerCase() === normalizedName);
-    if (exists) {
+    if (skills.some(skill => skill.id !== editingId && skill.name.trim().toLowerCase() === trimmedName.toLowerCase())) {
       toast.error("Skill already added");
       return;
     }
+    if (!await mutate(editingId ? "PATCH" : "POST", { name: trimmedName, category: category.trim(), level }, editingId)) return;
+    setEditingId(undefined);
+    setName("");
+    setCategory("");
+    setLevel("BEGINNER");
+    toast.success("Skill saved");
+  }
 
-    try {
-      setLoading(true);
-
-      const payload = {
-        name: name.trim(),
-        category: category.trim(),
-        level,
-        userId,
-      };
-
-      const res = await fetch(`${API_BASE}/api/skills`, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify(payload),
-      });
-
-      const data = await res.json().catch(() => null);
-
-      if (!res.ok) {
-        throw new Error(data?.message || "Failed to save skill");
-      }
-
-      setSkills((prev) => [data, ...prev]);
-      toast.success("Skill saved to database");
-
-      setName("");
-      setCategory("");
-      setLevel("BEGINNER");
-    } catch (err: any) {
-      console.error(err);
-      toast.error(err.message || "Failed to save skill");
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const handleDelete = async (id: string) => {
-    try {
-      const res = await fetch(`${API_BASE}/api/skills/${id}`, {
-        method: "DELETE",
-      });
-
-      if (!res.ok) {
-        throw new Error("Failed to delete skill");
-      }
-
-      setSkills((prev) => prev.filter((s) => s.id !== id));
-      toast.success("Skill removed");
-    } catch (err: any) {
-      console.error(err);
-      toast.error(err.message || "Failed to delete skill");
-    }
-  };
+  async function handleDelete(id: string) {
+    if (await mutate("DELETE", undefined, id)) toast.success("Skill removed");
+  }
 
   return (
     <div className="space-y-6">
+      {error && <p role="alert">{error}</p>}
       <div>
         <h1 className="text-xl font-semibold tracking-tight">Skills</h1>
         <p className="mt-1 text-sm text-slate-600">
@@ -133,10 +67,10 @@ export default function DashboardSkillsPage() {
 
       <Card className="rounded-2xl">
         <CardHeader>
-          <CardTitle>Add Skill</CardTitle>
+          <CardTitle>{editingId ? "Edit skill" : "Add Skill"}</CardTitle>
         </CardHeader>
         <CardContent>
-          <form onSubmit={handleAdd} className="grid gap-4 md:grid-cols-3">
+          <form id="skills-form" onSubmit={handleAdd} className="grid gap-4 md:grid-cols-3">
             <div className="space-y-2">
               <Label htmlFor="skill">Skill</Label>
               <Input
@@ -174,13 +108,12 @@ export default function DashboardSkillsPage() {
             </div>
 
             <div className="md:col-span-3 flex gap-2">
-              <Button type="submit" disabled={loading}>
-                {loading ? "Saving..." : "Save"}
-              </Button>
+              <Button type="submit" disabled={loading || !!error}>{editingId ? "Save changes" : (loading ? "Saving..." : "Save")}</Button>
               <Button
                 type="button"
                 variant="outline"
                 onClick={() => {
+                  setEditingId(undefined);
                   setName("");
                   setCategory("");
                   setLevel("BEGINNER");
@@ -210,14 +143,16 @@ export default function DashboardSkillsPage() {
                       {s.category} • {s.level}
                     </div>
                   </div>
-
-                  <Button
-                    variant="outline"
-                    className="border-red-200 text-red-600 hover:bg-red-50"
-                    onClick={() => handleDelete(s.id)}
-                  >
-                    Delete
-                  </Button>
+                  <div className="flex flex-wrap justify-end gap-2">
+                    <Button type="button" variant="outline" disabled={loading || !!error} onClick={() => editRecord(s)}>Edit</Button>
+                    <Button
+                      variant="outline"
+                      className="border-red-200 text-red-600 hover:bg-red-50"
+                      disabled={loading || !!error} onClick={() => handleDelete(s.id)}
+                    >
+                      Delete
+                    </Button>
+                  </div>
                 </div>
               ))}
             </div>

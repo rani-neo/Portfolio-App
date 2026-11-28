@@ -1,66 +1,30 @@
+import Link from "next/link";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
+import { serverApi } from "@/lib/server-api";
+
+type Status = {
+  isPublished: boolean;
+  _count: { skills: number; projects: number };
+};
 
 export default async function DashboardPage() {
   const session = await getServerSession(authOptions);
-  const name = session?.user?.name ?? "there";
-
-  return (
-    <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold tracking-tight">
-          Welcome, {name} 👋
-        </h1>
-        <p className="mt-1 text-sm text-slate-600">
-          Manage your profile, projects and skills to build a portfolio you can
-          share with recruiters and clients.
-        </p>
-      </div>
-
-      <div className="grid gap-4 md:grid-cols-3">
-        <SummaryCard
-          title="Projects"
-          value="0"
-          hint="Add your first project to get started."
-        />
-        <SummaryCard
-          title="Skills"
-          value="0"
-          hint="Show what you know with skill tags."
-        />
-        <SummaryCard
-          title="Public profile"
-          value="Not published"
-          hint="You can publish once you’re ready."
-        />
-      </div>
-
-      <div className="rounded-2xl border bg-slate-50 p-4 text-sm">
-        <p className="font-semibold mb-1">Next steps</p>
-        <ol className="list-decimal pl-5 space-y-1 text-slate-700">
-          <li>Complete your profile information.</li>
-          <li>Add 2–3 showcase projects and link skills.</li>
-          <li>Preview and share your public portfolio link.</li>
-        </ol>
-      </div>
+  const status = session?.user?.id ? await serverApi<Status>("publish").catch(() => null) : null;
+  return <div className="space-y-6">
+    <h1 className="text-2xl font-semibold">Welcome, {session?.user?.name ?? "there"}</h1>
+    {session?.user?.id && !status && <p role="alert">Could not load your portfolio summary.</p>}
+    <div className="grid gap-4 sm:grid-cols-3">
+      {[
+        ["Projects", status?._count.projects, "/dashboard/projects"],
+        ["Skills", status?._count.skills, "/dashboard/skills"],
+        ["Public portfolio", status && (status.isPublished ? "Published" : "Draft"), "/dashboard/publish"],
+      ].map(([title, value, href]) => (
+        <Link key={String(href)} href={String(href)} className="rounded-xl border bg-card p-5 hover:bg-accent">
+          <p className="text-sm text-muted-foreground">{title}</p>
+          <p className="mt-1 text-xl font-semibold">{value ?? "—"}</p>
+        </Link>
+      ))}
     </div>
-  );
-}
-
-function SummaryCard({
-  title,
-  value,
-  hint,
-}: {
-  title: string;
-  value: string;
-  hint: string;
-}) {
-  return (
-    <article className="rounded-2xl border bg-white p-4 shadow-sm">
-      <p className="text-xs text-slate-500">{title}</p>
-      <p className="mt-1 text-xl font-semibold">{value}</p>
-      <p className="mt-1 text-xs text-slate-500">{hint}</p>
-    </article>
-  );
+  </div>;
 }

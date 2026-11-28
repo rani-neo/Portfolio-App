@@ -1,87 +1,75 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { toast } from "sonner";
+import { clientApi } from "@/lib/client-api";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 
-const KEY = "portfoliapp_publish";
-const PROFILE_KEY = "portfoliapp_profile";
-const SKILLS_KEY = "portfoliapp_skills";
-const PROJECTS_KEY = "portfoliapp_projects";
+type PublishStatus = {
+  publicSlug: string | null;
+  isPublished: boolean;
+  _count: { skills: number; projects: number };
+};
 
 export default function PublishPage() {
-  const [published, setPublished] = useState(false);
-  const [username, setUsername] = useState("rashmi"); // demo; later use real username from account
+  const [status, setStatus] = useState<PublishStatus>();
+  const [slug, setSlug] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
 
   useEffect(() => {
-    const raw = localStorage.getItem(KEY);
-    if (raw) {
-      const parsed = JSON.parse(raw);
-      setPublished(!!parsed.published);
-      setUsername(parsed.username || "rashmi");
-    }
+    clientApi<PublishStatus>("/api/bff/publish").then(data => {
+      setStatus(data);
+      setSlug(data.publicSlug ?? "");
+    }).catch(error => setError(error.message));
   }, []);
 
-  const skillCount = useMemo(() => {
-    const raw = localStorage.getItem(SKILLS_KEY);
-    return raw ? JSON.parse(raw).length : 0;
-  }, [published]);
-
-  const projectCount = useMemo(() => {
-    const raw = localStorage.getItem(PROJECTS_KEY);
-    return raw ? JSON.parse(raw).length : 0;
-  }, [published]);
-
-  const canPublish = skillCount >= 1 && projectCount >= 1;
-
-  const togglePublish = () => {
-    if (!canPublish && !published) {
-      toast.error("To publish, add at least 1 skill and 1 project.");
-      return;
+  async function toggle(event: React.FormEvent) {
+    event.preventDefault();
+    if (!status) return;
+    setBusy(true);
+    try {
+      const data = await clientApi<PublishStatus>("/api/bff/publish", "PUT", {
+        published: !status.isPublished, slug: slug.trim().toLowerCase(),
+      });
+      setStatus(data);
+      toast.success(data.isPublished ? "Portfolio published" : "Portfolio unpublished");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Could not update publication");
+    } finally {
+      setBusy(false);
     }
-    const next = !published;
-    setPublished(next);
-    localStorage.setItem(KEY, JSON.stringify({ published: next, username }));
-    toast.success(next ? "Portfolio published" : "Portfolio unpublished");
-  };
+  }
 
   return (
-    <div className="space-y-6">
-      <div>
-        <h1 className="text-xl font-semibold tracking-tight">Publish & Share</h1>
-        <p className="mt-1 text-sm text-slate-600">
-          Publish your portfolio and share a public link.
-        </p>
-      </div>
-
-      <Card className="rounded-2xl">
-        <CardHeader>
-          <CardTitle>Publish status</CardTitle>
-        </CardHeader>
-        <CardContent className="space-y-3">
-          <div className="text-sm text-slate-700">
-            Skills: <b>{skillCount}</b> • Projects: <b>{projectCount}</b>
-          </div>
-
-          <div className="text-sm text-slate-600">
-            Requirement: At least <b>1 skill</b> and <b>1 project</b> before publishing.
-          </div>
-
-          <div className="flex items-center gap-2">
-            <Button onClick={togglePublish} variant={published ? "outline" : "default"}>
-              {published ? "Unpublish" : "Publish"}
-            </Button>
-
-            {published ? (
-              <Button asChild variant="outline">
-                <Link href={`/portfolio/${username}`}>Open public page</Link>
+    <Card>
+      <CardHeader><CardTitle>Publish &amp; Share</CardTitle></CardHeader>
+      <CardContent>
+        {error && <p role="alert">{error}</p>}
+        {!status && !error && <p>Loading publication status…</p>}
+        {status && (
+          <form onSubmit={toggle} className="space-y-4">
+            <p>{status._count.skills} skills · {status._count.projects} projects</p>
+            {!status.isPublished && (
+              <div className="space-y-2">
+                <Label htmlFor="slug">Public link name</Label>
+                <Input id="slug" value={slug} onChange={event => setSlug(event.target.value)} minLength={3} maxLength={60} required />
+                <p className="text-sm text-muted-foreground">Add at least one skill and one project to publish.</p>
+              </div>
+            )}
+            <div className="flex flex-wrap gap-3">
+              <Button disabled={busy || (!status.isPublished && (!status._count.skills || !status._count.projects))}>
+                {status.isPublished ? "Unpublish" : "Publish"}
               </Button>
-            ) : null}
-          </div>
-        </CardContent>
-      </Card>
-    </div>
+              {status.isPublished && <Button asChild variant="outline"><Link href={`/portfolio/${status.publicSlug}`}>Open public page</Link></Button>}
+            </div>
+          </form>
+        )}
+      </CardContent>
+    </Card>
   );
 }

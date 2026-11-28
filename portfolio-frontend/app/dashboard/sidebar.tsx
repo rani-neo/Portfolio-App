@@ -1,12 +1,20 @@
 "use client";
 
+
+import { signOut } from "next-auth/react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
 const links = [
+  { href: "/dashboard", label: "Overview" },
   { href: "/dashboard/profile", label: "Profile" },
   { href: "/dashboard/skills", label: "Skills" },
   { href: "/dashboard/projects", label: "Projects" },
+  { href: "/dashboard/companies", label: "Experience" },
+  { href: "/dashboard/clients", label: "Clients" },
+  { href: "/dashboard/certifications", label: "Certifications" },
+  { href: "/dashboard/kpis", label: "KPIs" },
+  { href: "/dashboard/publish", label: "Publish" },
   { href: "/dashboard/settings", label: "Settings" },
 ];
 
@@ -21,7 +29,7 @@ export default function Sidebar() {
 
       <nav className="space-y-1">
         {links.map((l) => {
-          const active = pathname === l.href;
+          const active = pathname === l.href || (l.href !== "/dashboard" && pathname.startsWith(l.href + "/"));
           return (
             <Link
               key={l.href}
@@ -37,6 +45,7 @@ export default function Sidebar() {
             </Link>
           );
         })}
+        <button type="button" className="rounded-xl px-3 py-2 text-sm hover:bg-slate-100" onClick={() => signOut({ callbackUrl: "/login" })}>Sign out</button>
       </nav>
     </div>
   );

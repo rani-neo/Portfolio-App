@@ -8,7 +8,8 @@ if (!connectionString) {
   throw new Error("DATABASE_URL is not set in .env");
 }
 
-const adapter = new PrismaPg({ connectionString });
+const schema = new URL(connectionString).searchParams.get("schema");
+const adapter = new PrismaPg({ connectionString }, schema ? { schema } : undefined);
 
 const globalForPrisma = global as typeof globalThis & {
   prisma?: PrismaClient;

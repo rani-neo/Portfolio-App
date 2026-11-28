@@ -1,51 +1,50 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { toast } from "sonner";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 
-const KEY = "portfoliapp_companies";
+import { useRecords } from "@/lib/use-records";
 
 type Company = {
   id: string;
   name: string;
   industry: string;
   website: string;
-  role: string;
+  roleTitle: string;
   startDate: string;
   endDate: string;
 };
 
 export default function CompaniesPage() {
-  const [items, setItems] = useState<Company[]>([]);
+  const { items, busy, error, mutate } = useRecords<Company>("companies");
   const [form, setForm] = useState<Omit<Company, "id">>({
     name: "",
     industry: "",
     website: "",
-    role: "",
+    roleTitle: "",
     startDate: "",
     endDate: "",
   });
 
-  useEffect(() => {
-    const raw = localStorage.getItem(KEY);
-    if (raw) setItems(JSON.parse(raw));
-  }, []);
-
-  const save = (next: Company[]) => {
-    setItems(next);
-    localStorage.setItem(KEY, JSON.stringify(next));
-  };
 
   const normalizedName = useMemo(() => form.name.trim().toLowerCase(), [form.name]);
 
-  const onAdd = (e: React.FormEvent) => {
+  const [editingId, setEditingId] = useState<string>();
+
+  function editRecord(c: Company) {
+    setEditingId(c.id);
+    setForm({ name: c.name, industry: c.industry ?? "", website: c.website ?? "", roleTitle: c.roleTitle ?? "", startDate: c.startDate?.slice(0, 10) ?? "", endDate: c.endDate?.slice(0, 10) ?? "" });
+    document.getElementById("companies-form")?.scrollIntoView({ block: "nearest" });
+  }
+
+  const onAdd = async (e: React.FormEvent) => {
     e.preventDefault();
 
-    if (!form.name.trim() || !form.industry.trim() || !form.role.trim()) {
+    if (!form.name.trim() || !form.industry.trim() || !form.roleTitle.trim()) {
       toast.error("Enter the complete details");
       return;
     }
@@ -57,9 +56,9 @@ export default function CompaniesPage() {
 
     // Duplicate prevention: same company + overlapping dates
     const overlap = items.some((c) => {
-      if (c.name.trim().toLowerCase() !== normalizedName) return false;
-      const aStart = c.startDate || "0000-01-01";
-      const aEnd = c.endDate || "9999-12-31";
+      if (c.id === editingId || c.name.trim().toLowerCase() !== normalizedName) return false;
+      const aStart = c.startDate?.slice(0, 10) || "0000-01-01";
+      const aEnd = c.endDate?.slice(0, 10) || "9999-12-31";
       const bStart = form.startDate || "0000-01-01";
       const bEnd = form.endDate || "9999-12-31";
       return !(bEnd < aStart || bStart > aEnd);
@@ -70,31 +69,28 @@ export default function CompaniesPage() {
       return;
     }
 
-    const next: Company[] = [
-      { id: crypto.randomUUID(), ...form },
-      ...items,
-    ];
-    save(next);
+    if (!await mutate(editingId ? "PATCH" : "POST", form, editingId)) return;
+    setEditingId(undefined);
     toast.success("Company saved");
 
     setForm({
       name: "",
       industry: "",
       website: "",
-      role: "",
+      roleTitle: "",
       startDate: "",
       endDate: "",
     });
   };
 
-  const onDelete = (id: string) => {
-    const next = items.filter((x) => x.id !== id);
-    save(next);
+  const onDelete = async (id: string) => {
+    if (!await mutate("DELETE", undefined, id)) return;
     toast.success("Company removed");
   };
 
   return (
     <div className="space-y-6">
+      {error && <p role="alert">{error}</p>}
       <div>
         <h1 className="text-xl font-semibold tracking-tight">Companies</h1>
         <p className="mt-1 text-sm text-slate-600">
@@ -104,10 +100,10 @@ export default function CompaniesPage() {
 
       <Card className="rounded-2xl">
         <CardHeader>
-          <CardTitle>Add Company</CardTitle>
+          <CardTitle>{editingId ? "Edit company" : "Add Company"}</CardTitle>
         </CardHeader>
         <CardContent>
-          <form onSubmit={onAdd} className="grid gap-4 md:grid-cols-2">
+          <form id="companies-form" onSubmit={onAdd} className="grid gap-4 md:grid-cols-2">
             <div className="space-y-2">
               <Label>Company Name *</Label>
               <Input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
@@ -122,7 +118,7 @@ export default function CompaniesPage() {
             </div>
             <div className="space-y-2">
               <Label>Your Role *</Label>
-              <Input value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value })} />
+              <Input value={form.roleTitle} onChange={(e) => setForm({ ...form, roleTitle: e.target.value })} />
             </div>
 
             <div className="space-y-2">
@@ -135,11 +131,11 @@ export default function CompaniesPage() {
             </div>
 
             <div className="md:col-span-2 flex gap-2">
-              <Button type="submit">Save</Button>
+              <Button disabled={busy || !!error} type="submit">{editingId ? "Save changes" : "Save"}</Button>
               <Button
                 type="button"
                 variant="outline"
-                onClick={() => setForm({ name: "", industry: "", website: "", role: "", startDate: "", endDate: "" })}
+                onClick={() => { setEditingId(undefined); setForm({ name: "", industry: "", website: "", roleTitle: "", startDate: "", endDate: "" }); }}
               >
                 Cancel
               </Button>
@@ -162,18 +158,21 @@ export default function CompaniesPage() {
                   <div className="flex items-start justify-between gap-3">
                     <div>
                       <div className="font-medium">{c.name}</div>
-                      <div className="text-sm text-slate-600">{c.industry} • {c.role}</div>
+                      <div className="text-sm text-slate-600">{c.industry} • {c.roleTitle}</div>
                       <div className="mt-1 text-xs text-slate-500">
-                        {c.startDate || "—"} → {c.endDate || "—"} {c.website ? `• ${c.website}` : ""}
+                        {c.startDate?.slice(0, 10) || "—"} → {c.endDate?.slice(0, 10) || "—"} {c.website ? `• ${c.website}` : ""}
                       </div>
                     </div>
-                    <Button
-                      variant="outline"
-                      className="border-red-200 text-red-600 hover:bg-red-50"
-                      onClick={() => onDelete(c.id)}
-                    >
-                      Delete
-                    </Button>
+                    <div className="flex flex-wrap justify-end gap-2">
+                      <Button type="button" variant="outline" disabled={busy || !!error} onClick={() => editRecord(c)}>Edit</Button>
+                      <Button
+                        variant="outline"
+                        className="border-red-200 text-red-600 hover:bg-red-50"
+                        disabled={busy || !!error} onClick={() => onDelete(c.id)}
+                      >
+                        Delete
+                      </Button>
+                    </div>
                   </div>
                 </div>
               ))}

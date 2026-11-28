@@ -1,89 +1,80 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { toast } from "sonner";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 
-const KEY = "portfoliapp_kpis";
+import { useRecords } from "@/lib/use-records";
 
 type KPI = {
   id: string;
   name: string;
-  target: number;
-  baseline: number;
+  projectId: string;
+  project: { title: string };
+  targetValue: number;
+  baselineValue: number | null;
+  currentValue: number | null;
   unit: string;
   measurementDate: string;
-  status: "Achieved" | "In progress" | "Not achieved";
-  evidenceLink: string;
+  status: string;
+  evidenceUrl: string | null;
 };
 
-function computeStatus(target: number, baseline: number): KPI["status"] {
-  if (baseline >= target) return "Achieved";
-  if (baseline > 0) return "In progress";
-  return "Not achieved";
-}
-
 export default function KPIsPage() {
-  const [items, setItems] = useState<KPI[]>([]);
+  const { items, busy, error, mutate } = useRecords<KPI>("kpis");
   const [name, setName] = useState("");
   const [target, setTarget] = useState("");
   const [baseline, setBaseline] = useState("");
-  const [unit, setUnit] = useState("%");
+  const [unit, setUnit] = useState("PERCENT");
+  const projects = useRecords<{ id: string; title: string }>("projects");
+  const [projectId, setProjectId] = useState("");
+  const [current, setCurrent] = useState("");
+  const [status, setStatus] = useState("IN_PROGRESS");
   const [measurementDate, setMeasurementDate] = useState("");
   const [evidenceLink, setEvidenceLink] = useState("");
 
-  useEffect(() => {
-    const raw = localStorage.getItem(KEY);
-    if (raw) setItems(JSON.parse(raw));
-  }, []);
 
-  const save = (next: KPI[]) => {
-    setItems(next);
-    localStorage.setItem(KEY, JSON.stringify(next));
-  };
+  const [editingId, setEditingId] = useState<string>();
 
-  const onAdd = (e: React.FormEvent) => {
+  function editRecord(k: KPI) {
+    setEditingId(k.id);
+    setName(k.name); setProjectId(k.projectId); setTarget(String(k.targetValue)); setBaseline(k.baselineValue?.toString() ?? "");
+    setCurrent(k.currentValue?.toString() ?? ""); setUnit(k.unit); setStatus(k.status);
+    setMeasurementDate(k.measurementDate?.slice(0, 10) ?? ""); setEvidenceLink(k.evidenceUrl ?? "");
+    document.getElementById("kpis-form")?.scrollIntoView({ block: "nearest" });
+  }
+
+  const onAdd = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!name.trim() || target === "" || baseline === "") {
+    if (!name.trim() || target === "") {
       toast.error("Enter the complete details");
       return;
     }
     const t = Number(target);
-    const b = Number(baseline);
-    if (Number.isNaN(t) || Number.isNaN(b)) {
+    const b = baseline === "" ? null : Number(baseline);
+    if (Number.isNaN(t) || (b !== null && Number.isNaN(b))) {
       toast.error("Target and Baseline must be numbers.");
       return;
     }
 
-    const status = computeStatus(t, b);
-    const next: KPI[] = [
-      {
-        id: crypto.randomUUID(),
-        name: name.trim(),
-        target: t,
-        baseline: b,
-        unit: unit.trim() || "%",
-        measurementDate,
-        evidenceLink: evidenceLink.trim(),
-        status,
-      },
-      ...items,
-    ];
-    save(next);
+    if (!await mutate(editingId ? "PATCH" : "POST", { name, projectId, targetValue: t, baselineValue: b,
+      currentValue: current === "" ? null : Number(current), unit, status, measurementDate, evidenceUrl: evidenceLink }, editingId)) return;
+    setEditingId(undefined);
     toast.success("KPI added");
-    setName(""); setTarget(""); setBaseline(""); setUnit("%"); setMeasurementDate(""); setEvidenceLink("");
+    setName(""); setTarget(""); setBaseline(""); setUnit("PERCENT"); setCurrent(""); setStatus("IN_PROGRESS"); setMeasurementDate(""); setEvidenceLink("");
   };
 
-  const onDelete = (id: string) => {
-    save(items.filter((x) => x.id !== id));
+  const onDelete = async (id: string) => {
+    if (!await mutate("DELETE", undefined, id)) return;
     toast.success("KPI removed");
   };
 
   return (
     <div className="space-y-6">
+      {error && <p role="alert">{error}</p>}
       <div>
         <h1 className="text-xl font-semibold tracking-tight">KPIs</h1>
         <p className="mt-1 text-sm text-slate-600">
@@ -92,9 +83,26 @@ export default function KPIsPage() {
       </div>
 
       <Card className="rounded-2xl">
-        <CardHeader><CardTitle>Add KPI</CardTitle></CardHeader>
+        <CardHeader><CardTitle>{editingId ? "Edit KPI" : "Add KPI"}</CardTitle></CardHeader>
         <CardContent>
-          <form onSubmit={onAdd} className="grid gap-4 md:grid-cols-2">
+          <form id="kpis-form" onSubmit={onAdd} className="grid gap-4 md:grid-cols-2">
+            <div className="space-y-2">
+              <Label htmlFor="project">Project</Label>
+              <select id="project" className="w-full rounded-md border p-2" value={projectId} required onChange={e => setProjectId(e.target.value)}>
+                <option value="">Select a project</option>
+                {projects.items.map(project => <option value={project.id} key={project.id}>{project.title}</option>)}
+              </select>
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="current">Current value</Label>
+              <Input id="current" type="number" step="any" value={current} onChange={e => setCurrent(e.target.value)} />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="kpi-status">Status</Label>
+              <select id="kpi-status" className="w-full rounded-md border p-2" value={status} onChange={e => setStatus(e.target.value)}>
+                <option value="IN_PROGRESS">In progress</option><option value="ACHIEVED">Achieved</option><option value="NOT_ACHIEVED">Not achieved</option>
+              </select>
+            </div>
             <div className="space-y-2 md:col-span-2">
               <Label>KPI Name *</Label>
               <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g., Reduced load time" />
@@ -112,7 +120,9 @@ export default function KPIsPage() {
 
             <div className="space-y-2">
               <Label>Unit</Label>
-              <Input value={unit} onChange={(e) => setUnit(e.target.value)} placeholder="% / days / $" />
+              <select className="w-full rounded-md border p-2" value={unit} onChange={e => setUnit(e.target.value)}>
+                <option value="PERCENT">Percent</option><option value="DAYS">Days</option><option value="CURRENCY">Currency</option><option value="COUNT">Count</option>
+              </select>
             </div>
 
             <div className="space-y-2">
@@ -126,8 +136,8 @@ export default function KPIsPage() {
             </div>
 
             <div className="md:col-span-2 flex gap-2">
-              <Button type="submit">Save</Button>
-              <Button type="button" variant="outline" onClick={() => { setName(""); setTarget(""); setBaseline(""); setUnit("%"); setMeasurementDate(""); setEvidenceLink(""); }}>
+              <Button disabled={busy || !!error} type="submit">{editingId ? "Save changes" : "Save"}</Button>
+              <Button type="button" variant="outline" onClick={() => { setEditingId(undefined); setName(""); setTarget(""); setBaseline(""); setUnit("PERCENT"); setCurrent(""); setStatus("IN_PROGRESS"); setMeasurementDate(""); setEvidenceLink(""); }}>
                 Cancel
               </Button>
             </div>
@@ -146,17 +156,20 @@ export default function KPIsPage() {
                 <div key={k.id} className="rounded-xl border bg-white p-4">
                   <div className="flex items-start justify-between gap-3">
                     <div>
-                      <div className="font-medium">{k.name}</div>
+                      <div className="font-medium">{k.name} ? {k.project.title}</div>
                       <div className="text-sm text-slate-600">
-                        Target: {k.target}{k.unit} • Baseline: {k.baseline}{k.unit}
+                        Target: {k.targetValue}{k.unit} • Baseline: {k.baselineValue}{k.unit}
                       </div>
                       <div className="mt-1 text-xs text-slate-500">
-                        Status: {k.status} {k.measurementDate ? `• ${k.measurementDate}` : ""} {k.evidenceLink ? `• Evidence: ${k.evidenceLink}` : ""}
+                        Status: {k.status.toLowerCase().replaceAll("_", " ")} {k.measurementDate ? `• ${k.measurementDate?.slice(0, 10)}` : ""} {k.evidenceUrl ? `• Evidence: ${k.evidenceUrl}` : ""}
                       </div>
                     </div>
-                    <Button variant="outline" className="border-red-200 text-red-600 hover:bg-red-50" onClick={() => onDelete(k.id)}>
-                      Delete
-                    </Button>
+                    <div className="flex flex-wrap justify-end gap-2">
+                      <Button type="button" variant="outline" disabled={busy || !!error} onClick={() => editRecord(k)}>Edit</Button>
+                      <Button variant="outline" className="border-red-200 text-red-600 hover:bg-red-50" disabled={busy || !!error} onClick={() => onDelete(k.id)}>
+                        Delete
+                      </Button>
+                    </div>
                   </div>
                 </div>
               ))}

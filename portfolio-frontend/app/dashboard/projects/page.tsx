@@ -1,5 +1,6 @@
+import { redirect } from "next/navigation";
 import Link from "next/link";
-import { api } from "@/lib/api";
+import { PortfolioApiError, serverApi } from "@/lib/server-api";
 
 interface Project {
   id: string;
@@ -12,10 +13,12 @@ interface Project {
 export default async function DashboardProjectsPage() {
   let projects: Project[] = [];
 
+  let failed = false;
   try {
-    projects = await api("/api/projects");
+    projects = await serverApi<Project[]>("projects");
   } catch (e) {
-    console.error("Failed to load projects:", e);
+    if (e instanceof PortfolioApiError && e.status === 401) redirect("/login");
+    failed = true;
   }
 
   const hasProjects = projects.length > 0;
@@ -38,7 +41,9 @@ export default async function DashboardProjectsPage() {
         </Link>
       </div>
 
-      {!hasProjects && (
+      {failed && <p role="alert">Could not load your projects. Reload the page to try again.</p>}
+
+      {!failed && !hasProjects && (
         <div className="rounded-2xl border border-dashed bg-slate-50 p-6 text-sm text-slate-600">
           <p className="mb-1 font-semibold">No projects yet</p>
           <p className="mb-3">Start by adding your first project.</p>
@@ -85,6 +90,15 @@ export default async function DashboardProjectsPage() {
                       ))}
                   </div>
                 )}
+
+                <div className="mt-3">
+                  <Link
+                    href={`/dashboard/projects/${project.id}`}
+                    className="text-xs text-blue-600 underline"
+                  >
+                    View Details
+                  </Link>
+                </div>
               </div>
             </article>
           ))}

@@ -1,14 +1,15 @@
-// app/login/page.tsx
 "use client";
 
-import { useState } from "react";
+
+import { useEffect, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
 import { toast } from "sonner";
-import { signIn } from "next-auth/react";
+import { getProviders, signIn } from "next-auth/react";
 
 export default function LoginPage() {
   const router = useRouter();
@@ -18,14 +19,18 @@ export default function LoginPage() {
   const [loading, setLoading] = useState(false);
   const [googleLoading, setGoogleLoading] = useState(false);
 
+  const [googleEnabled, setGoogleEnabled] = useState(false);
+  useEffect(() => { void getProviders().then(providers => setGoogleEnabled(Boolean(providers?.google))); }, []);
+
   const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     setLoading(true);
 
     try {
-      // placeholder for your backend login
-      toast.success("Logged in (placeholder). Redirecting to dashboard…");
-      router.push("/dashboard");
+      const result = await signIn("credentials", { email, password, redirect: false });
+      if (!result?.ok) throw new Error("Invalid email or password");
+      router.replace("/dashboard");
+      router.refresh();
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : "Login failed";
       toast.error(message);
@@ -49,6 +54,7 @@ export default function LoginPage() {
 
         <CardContent className="space-y-4">
           {/* ✅ Google Sign In */}
+          {googleEnabled && <>
           <Button
             type="button"
             variant="outline"
@@ -65,6 +71,8 @@ export default function LoginPage() {
             <span className="text-xs text-muted-foreground">OR</span>
             <div className="h-px flex-1 bg-border" />
           </div>
+
+          </>}
 
           {/* Email/Password Form */}
           <form className="space-y-4" onSubmit={handleSubmit}>
@@ -96,6 +104,7 @@ export default function LoginPage() {
               {loading ? "Logging in..." : "Login"}
             </Button>
           </form>
+          <p className="text-sm">New here? <Link href="/register" className="underline">Create an account</Link></p>
         </CardContent>
       </Card>
     </div>

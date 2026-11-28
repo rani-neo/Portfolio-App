@@ -8,9 +8,6 @@ import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
 import { toast } from "sonner";
 
-const API_BASE = "http://192.168.1.108:4000";
-const OWNER_ID = "cminr71bd0000kk025263synj";
-
 export default function NewProjectPage() {
   const router = useRouter();
 
@@ -38,12 +35,9 @@ export default function NewProjectPage() {
         roleInProject: roleInProject.trim() || null,
         teamSize: teamSize ? Number(teamSize) : null,
         outcomeSummary: outcomeSummary.trim() || null,
-        ownerId: OWNER_ID,
       };
 
-      console.log("Submitting project payload:", payload);
-
-      const res = await fetch(`${API_BASE}/api/projects`, {
+      const res = await fetch("/api/bff/projects", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -53,18 +47,15 @@ export default function NewProjectPage() {
 
       const data = await res.json().catch(() => null);
 
-      console.log("Project save status:", res.status);
-      console.log("Project save response:", data);
-
       if (!res.ok) {
         throw new Error(data?.error || data?.message || "Failed to save project");
       }
 
       toast.success("Project saved successfully");
       router.push("/dashboard/projects");
-    } catch (err: any) {
+    } catch (err) {
       console.error(err);
-      toast.error(err.message || "Failed to save project");
+      toast.error(err instanceof Error ? err.message : "Failed to save project");
     } finally {
       setLoading(false);
     }
@@ -83,6 +74,7 @@ export default function NewProjectPage() {
         <CardHeader>
           <CardTitle>Project Details</CardTitle>
         </CardHeader>
+
         <CardContent>
           <form onSubmit={handleSave} className="grid gap-5 md:grid-cols-2">
             <div className="space-y-2">
@@ -142,6 +134,7 @@ export default function NewProjectPage() {
               <Button type="submit" disabled={loading}>
                 {loading ? "Saving..." : "Save Project"}
               </Button>
+
               <Button
                 type="button"
                 variant="outline"

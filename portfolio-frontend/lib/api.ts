@@ -3,10 +3,10 @@
 const API_BASE_URL =
   process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:4000";
 
-export async function api(
+export async function api<T = unknown>(
   path: string,
   options: RequestInit = {}
-): Promise<any> {
+): Promise<T | null> {
   const url = `${API_BASE_URL}${path}`;
 
   const res = await fetch(url, {

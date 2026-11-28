@@ -1,258 +1,72 @@
 import { Request, Response } from "express";
 import { prisma } from "../config/prisma";
 
-/**
- * GET /api/projects
- * TEMP: No auth (for now) — returns all projects
- */
-export const getProjects = async (_req: Request, res: Response) => {
-  try {
-    const projects = await prisma.project.findMany({
-      orderBy: { createdAt: "desc" },
-    });
+export async function getProjects(req: Request, res: Response) {
+  return res.json(await prisma.project.findMany({
+    where: { ownerId: req.user!.id }, orderBy: { createdAt: "desc" },
+  }));
+}
 
-    return res.json(projects);
-  } catch (err: any) {
-    console.error("❌ getProjects error:", err);
-    return res.status(500).json({
-      message: "Server error",
-      error: err?.message ?? "Unknown error",
-    });
+export async function getProjectById(req: Request<{ id: string }>, res: Response) {
+  const project = await prisma.project.findUnique({
+    where: { id: req.params.id, ownerId: req.user!.id },
+    include: { company: true, client: true, kpis: true, artifacts: true },
+  });
+  return project ? res.json(project) : res.status(404).json({ message: "Project not found" });
+}
+
+async function saveProject(req: Request<{ id?: string }>, res: Response) {
+  const { title, techStack, problem, approach, roleInProject, teamSize, startDate, endDate,
+    outcomeSummary, artifactsText, isHighlighted, companyId, clientId } = req.body ?? {};
+  const id = req.params.id;
+  const ownerId = req.user!.id;
+  const partial = req.method === "PATCH";
+  const required = [title, techStack];
+  const optional = [problem, approach, roleInProject, outcomeSummary, artifactsText, companyId, clientId];
+  if (required.some(value => !(partial && value === undefined) && (typeof value !== "string" || !value.trim())) ||
+      optional.some(value => value != null && typeof value !== "string") ||
+      (teamSize != null && (!Number.isSafeInteger(teamSize) || teamSize < 1 || teamSize > 2147483647)) ||
+      (isHighlighted !== undefined && typeof isHighlighted !== "boolean") ||
+      [startDate, endDate].some(value => value != null && (typeof value !== "string" || !Number.isFinite(Date.parse(value))))) {
+    return res.status(400).json({ message: "Check the title, tech stack and project fields" });
   }
-};
 
-/**
- * GET /api/projects/:id
- * TEMP: No auth — returns by id
- */
-export const getProjectById = async (req: Request, res: Response) => {
-  try {
-    const { id } = req.params;
-
-    const project = await prisma.project.findUnique({
-      where: { id },
-      include: {
-        company: true,
-        client: true,
-        kpis: true,
-        artifacts: true,
-      },
-    });
-
-    if (!project) {
-      return res.status(404).json({ message: "Project not found" });
-    }
-
-    return res.json(project);
-  } catch (err: any) {
-    console.error("❌ getProjectById error:", err);
-    return res.status(500).json({
-      message: "Server error",
-      error: err?.message ?? "Unknown error",
-    });
+  if ((companyId && !await prisma.company.findUnique({ where: { id: companyId, userId: ownerId } })) ||
+      (clientId && !await prisma.client.findUnique({ where: { id: clientId, userId: ownerId } }))) {
+    return res.status(400).json({ message: "Select a company or client from your account" });
   }
-};
 
-/**
- * POST /api/projects
- * TEMP: No auth — creates project with ownerId from request body
- */
-export const createProject = async (req: Request, res: Response) => {
-  try {
-    const {
-      title,
-      problem,
-      approach,
-      techStack,
-      roleInProject,
-      teamSize,
-      startDate,
-      endDate,
-      outcomeSummary,
-      companyId,
-      clientId,
-      isHighlighted,
-      ownerId,
-    } = req.body;
+  const optionalValue = <T>(value: T | undefined) =>
+    value === undefined && !partial ? null : value;
+  const data = {
+    title: title?.trim(), techStack: techStack?.trim(),
+    problem: optionalValue(problem), approach: optionalValue(approach),
+    roleInProject: optionalValue(roleInProject), teamSize: optionalValue(teamSize),
+    outcomeSummary: optionalValue(outcomeSummary), artifactsText: optionalValue(artifactsText),
+    isHighlighted: partial ? isHighlighted : isHighlighted ?? false,
+    startDate: startDate ? new Date(startDate) : optionalValue(startDate),
+    endDate: endDate ? new Date(endDate) : optionalValue(endDate),
+    companyId: companyId === "" ? null : optionalValue(companyId),
+    clientId: clientId === "" ? null : optionalValue(clientId),
+  };
+  const project = id
+    ? await prisma.project.update({ where: { id, ownerId }, data })
+    : await prisma.project.create({ data: { ...data, ownerId } });
+  return res.status(id ? 200 : 201).json(project);
+}
 
-    if (!title || !techStack || !ownerId) {
-      return res.status(400).json({
-        message: "Title, techStack, and ownerId are required",
-      });
-    }
+export const createProject = saveProject;
+export const updateProject = saveProject;
+export const patchProject = saveProject;
 
-    const project = await prisma.project.create({
-      data: {
-        title,
-        problem: problem ?? null,
-        approach: approach ?? null,
-        techStack,
-        roleInProject: roleInProject ?? null,
-        teamSize: teamSize ? Number(teamSize) : null,
-        startDate: startDate ? new Date(startDate) : null,
-        endDate: endDate ? new Date(endDate) : null,
-        outcomeSummary: outcomeSummary ?? null,
-        isHighlighted: Boolean(isHighlighted),
-        companyId: companyId || null,
-        clientId: clientId || null,
-        ownerId,
-      },
-    });
-
-    return res.status(201).json(project);
-  } catch (err: any) {
-    console.error("❌ createProject error:", err);
-    return res.status(500).json({
-      message: "Server error",
-      error: err?.message ?? "Unknown error",
-    });
-  }
-};
-/**
- * PUT /api/projects/:id
- * TEMP: update without auth
- */
-export const updateProject = async (req: Request, res: Response) => {
-  try {
-    const { id } = req.params;
-
-    const {
-      title,
-      problem,
-      approach,
-      techStack,
-      roleInProject,
-      teamSize,
-      startDate,
-      endDate,
-      outcomeSummary,
-      companyId,
-      clientId,
-      isHighlighted,
-    } = req.body;
-
-    const existing = await prisma.project.findUnique({
-      where: { id },
-    });
-
-    if (!existing) {
-      return res.status(404).json({ message: "Project not found" });
-    }
-
-    const project = await prisma.project.update({
-      where: { id },
-      data: {
-        title,
-        problem,
-        approach,
-        techStack,
-        roleInProject,
-        teamSize: teamSize ? Number(teamSize) : null,
-        startDate: startDate ? new Date(startDate) : null,
-        endDate: endDate ? new Date(endDate) : null,
-        outcomeSummary,
-        isHighlighted: Boolean(isHighlighted),
-        companyId: companyId || null,
-        clientId: clientId || null,
-      },
-    });
-
-    return res.json(project);
-  } catch (err: any) {
-    console.error("❌ updateProject error:", err);
-    return res.status(500).json({
-      message: "Server error",
-      error: err?.message ?? "Unknown error",
-    });
-  }
-};
-
-/**
- * PATCH /api/projects/:id
- * TEMP: partial update without auth
- */
-export const patchProject = async (req: Request, res: Response) => {
-  try {
-    const { id } = req.params;
-
-    const existing = await prisma.project.findUnique({
-      where: { id },
-    });
-
-    if (!existing) {
-      return res.status(404).json({ message: "Project not found" });
-    }
-
-    const allowed = [
-      "title",
-      "problem",
-      "approach",
-      "techStack",
-      "roleInProject",
-      "teamSize",
-      "startDate",
-      "endDate",
-      "outcomeSummary",
-      "companyId",
-      "clientId",
-      "isHighlighted",
-    ] as const;
-
-    const data: Record<string, unknown> = {};
-
-    for (const key of allowed) {
-      if (key in req.body) {
-        if (key === "startDate" || key === "endDate") {
-          data[key] = req.body[key] ? new Date(req.body[key]) : null;
-        } else if (key === "teamSize") {
-          data[key] = req.body[key] ? Number(req.body[key]) : null;
-        } else {
-          data[key] = req.body[key];
-        }
-      }
-    }
-
-    const project = await prisma.project.update({
-      where: { id },
-      data,
-    });
-
-    return res.json(project);
-  } catch (err: any) {
-    console.error("❌ patchProject error:", err);
-    return res.status(500).json({
-      message: "Server error",
-      error: err?.message ?? "Unknown error",
-    });
-  }
-};
-
-/**
- * DELETE /api/projects/:id
- * TEMP: delete without auth
- */
-export const deleteProject = async (req: Request, res: Response) => {
-  try {
-    const { id } = req.params;
-
-    const existing = await prisma.project.findUnique({
-      where: { id },
-    });
-
-    if (!existing) {
-      return res.status(404).json({ message: "Project not found" });
-    }
-
-    await prisma.project.delete({
-      where: { id },
-    });
-
-    return res.status(204).send();
-  } catch (err: any) {
-    console.error("❌ deleteProject error:", err);
-    return res.status(500).json({
-      message: "Server error",
-      error: err?.message ?? "Unknown error",
-    });
-  }
-};
+export async function deleteProject(req: Request<{ id: string }>, res: Response) {
+  const { id } = req.params;
+  const ownerId = req.user!.id;
+  await prisma.$transaction(async tx => {
+    await tx.project.findUniqueOrThrow({ where: { id, ownerId } });
+    await tx.kPI.deleteMany({ where: { projectId: id } });
+    await tx.projectArtifact.deleteMany({ where: { projectId: id } });
+    await tx.project.delete({ where: { id, ownerId } });
+  });
+  return res.status(204).end();
+}

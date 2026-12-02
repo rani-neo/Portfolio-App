@@ -26,22 +26,36 @@ export const authOptions: NextAuthOptions = {
     }),
     ...(googleId && googleSecret ? [GoogleProvider({ clientId: googleId, clientSecret: googleSecret })] : []),
   ],
-  pages: { signIn: "/login" },
+  pages: { signIn: "/login", error: "/login" },
   session: { strategy: "jwt", maxAge: 7 * 24 * 60 * 60 },
   secret: authSecret,
   callbacks: {
-    async jwt({ token, user, account }) {
-      if (account?.provider === "google") {
+    async signIn({ user, account }) {
+      if (account?.provider !== "google") return true;
+      if (!account.id_token) return "/login?error=GoogleVerification";
+      try {
         const response = await fetch(`${backendUrl}/api/auth/google`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ idToken: account.id_token }),
         });
-        if (!response.ok) throw new Error("Could not sign in with Google");
+        if (response.status === 409) return "/login?error=GoogleAccountExists";
+        if (response.status === 401) return "/login?error=GoogleVerification";
+        if (!response.ok) return "/login?error=GoogleUnavailable";
+
         const signedIn = await response.json();
-        token.sub = signedIn.user.id;
-        token.backendToken = signedIn.token;
-      } else if (user && "backendToken" in user) {
+        if (typeof signedIn.user?.id !== "string" || typeof signedIn.token !== "string") {
+          return "/login?error=GoogleUnavailable";
+        }
+        user.id = signedIn.user.id;
+        user.backendToken = signedIn.token;
+        return true;
+      } catch {
+        return "/login?error=GoogleUnavailable";
+      }
+    },
+    async jwt({ token, user }) {
+      if (user?.backendToken) {
         token.sub = user.id;
         token.backendToken = user.backendToken;
       }

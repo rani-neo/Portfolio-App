@@ -8,6 +8,7 @@ import { clientApi } from "@/lib/client-api";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
+import GoogleAuth from "@/components/google-auth";
 import { Input } from "@/components/ui/input";
 
 export default function RegisterPage() {
@@ -38,7 +39,8 @@ export default function RegisterPage() {
   return <main className="flex min-h-screen items-center justify-center px-4">
     <Card className="w-full max-w-md">
       <CardHeader><CardTitle>Create an account</CardTitle></CardHeader>
-      <CardContent>
+      <CardContent className="space-y-4">
+        <GoogleAuth label="Sign up with Google" />
         <form onSubmit={register} className="grid gap-3">
           <Label htmlFor="name">Name</Label><Input id="name" name="name" autoComplete="name" required />
           <Label htmlFor="email">Email</Label><Input id="email" name="email" type="email" autoComplete="email" required />

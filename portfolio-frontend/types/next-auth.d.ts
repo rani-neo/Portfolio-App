@@ -12,5 +12,6 @@ declare module "next-auth" {
 
   interface User {
     id: string;
+    backendToken?: string;
   }
 }
